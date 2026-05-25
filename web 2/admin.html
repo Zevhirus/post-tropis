@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Admin Panel — Post Tropis</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;1,400&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import { getDatabase, ref, onValue, push, set, remove, update, serverTimestamp }
+      from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+    const firebaseConfig = {
+      apiKey: "AIzaSyALMOQANjf8CvIgkXmPMVxXQmbjtX1ow6w",
+      authDomain: "cafe-1d5e0.firebaseapp.com",
+      databaseURL: "https://cafe-1d5e0-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "cafe-1d5e0",
+      storageBucket: "cafe-1d5e0.firebasestorage.app",
+      messagingSenderId: "1085007904987",
+      appId: "1:1085007904987:web:a655466c09ca77e9708cfe"
+    };
+    const app = initializeApp(firebaseConfig);
+    const db  = getDatabase(app);
+    window.FB = { db, ref, onValue, push, set, remove, update, serverTimestamp };
+
+    onValue(ref(db,'menu'),    snap => { window._menuRaw    = snap.val()||{}; renderMenuTable(window._menuRaw); updateMenuStats(window._menuRaw); });
+    onValue(ref(db,'orders'),  snap => { window._ordersRaw  = snap.val()||{}; renderOrders(window._ordersRaw); updateOrderStats(window._ordersRaw); });
+    onValue(ref(db,'bookings'),snap => { window._bookingsRaw= snap.val()||{}; renderBookings(window._bookingsRaw); updateBookingStats(window._bookingsRaw); renderCalendar(); });
+  </script>
+
+  <style>
+    :root{
+      --warm:#F9F5EF; --parch:#EFE8D8; --char:#2C2825;
+      --brn:#7C5C42; --brnl:#A07850; --brnp:#D4B896;
+      --sage:#8A9B84; --red:#C0392B; --sidebar:#1A1714;
+      --green:#2D5A40;
+    }
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{font-family:'DM Sans',sans-serif;background:var(--warm);color:var(--char);display:flex;min-height:100vh;font-size:14px;}
+
+    /* ── LOGIN ── */
+    #login-screen{position:fixed;inset:0;background:var(--sidebar);display:flex;align-items:center;justify-content:center;z-index:999;}
+    #login-box{background:white;padding:2.5rem;width:360px;}
+    #login-box h2{font-family:'Playfair Display',serif;font-size:1.6rem;margin-bottom:0.25rem;}
+    #login-box p{font-size:0.82rem;color:rgba(44,40,37,0.5);margin-bottom:1.75rem;}
+
+    /* ── SIDEBAR ── */
+    #sidebar{width:220px;background:var(--sidebar);color:rgba(249,245,239,0.7);display:flex;flex-direction:column;flex-shrink:0;position:fixed;top:0;left:0;height:100vh;z-index:10;transition:width 0.2s;}
+    .sidebar-logo{padding:1.4rem 1.2rem;border-bottom:1px solid rgba(255,255,255,0.07);}
+    .sidebar-logo span{font-family:'Playfair Display',serif;font-size:1.05rem;color:white;display:block;}
+    .sidebar-logo small{font-family:'DM Mono',monospace;font-size:0.5rem;letter-spacing:0.3em;text-transform:uppercase;color:var(--brnp);}
+    .nav-item{display:flex;align-items:center;gap:0.7rem;padding:0.7rem 1.2rem;cursor:pointer;font-size:0.83rem;transition:background 0.15s,color 0.15s;border:none;background:none;color:rgba(249,245,239,0.55);width:100%;text-align:left;white-space:nowrap;}
+    .nav-item:hover{background:rgba(255,255,255,0.06);color:white;}
+    .nav-item.active{background:rgba(160,120,80,0.2);color:var(--brnp);}
+    .nav-item svg{opacity:0.7;flex-shrink:0;}
+    .sidebar-section{padding:0.45rem 1.2rem;font-family:'DM Mono',monospace;font-size:0.5rem;letter-spacing:0.2em;text-transform:uppercase;color:rgba(255,255,255,0.22);margin-top:0.85rem;}
+    .sidebar-footer{margin-top:auto;padding:1.2rem;border-top:1px solid rgba(255,255,255,0.07);}
+    .badge-pill{margin-left:auto;background:#ef4444;color:white;border-radius:9999px;font-size:0.58rem;font-family:'DM Mono',monospace;padding:0.1rem 0.45rem;display:none;}
+
+    /* ── MAIN ── */
+    #main{margin-left:220px;flex:1;display:flex;flex-direction:column;min-height:100vh;}
+    .topbar{background:white;border-bottom:1px solid var(--parch);padding:0.85rem 1.75rem;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:5;}
+    .topbar h1{font-family:'Playfair Display',serif;font-size:1.25rem;}
+    .content{padding:1.75rem;flex:1;}
+
+    /* ── STATS ── */
+    .stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:0.85rem;margin-bottom:1.75rem;}
+    .stat-card{background:white;border:1px solid var(--parch);padding:1.1rem;}
+    .stat-num{font-family:'Playfair Display',serif;font-size:1.9rem;font-weight:600;color:var(--brnl);}
+    .stat-label{font-family:'DM Mono',monospace;font-size:0.58rem;letter-spacing:0.15em;text-transform:uppercase;color:rgba(44,40,37,0.45);margin-top:0.2rem;}
+
+    /* ── PANEL ── */
+    .panel{display:none;}.panel.active{display:block;}
+
+    /* ── BUTTONS ── */
+    .btn{display:inline-flex;align-items:center;gap:0.4rem;padding:0.5rem 1rem;font-family:'DM Mono',monospace;font-size:0.67rem;letter-spacing:0.1em;text-transform:uppercase;border:none;cursor:pointer;transition:all 0.2s;text-decoration:none;}
+    .btn-primary{background:var(--brnl);color:white;}.btn-primary:hover{background:var(--brn);}
+    .btn-danger{background:#fee2e2;color:var(--red);}.btn-danger:hover{background:var(--red);color:white;}
+    .btn-success{background:#d1fae5;color:#065f46;}.btn-success:hover{background:#065f46;color:white;}
+    .btn-warn{background:#fef3c7;color:#92400e;}.btn-warn:hover{background:#92400e;color:white;}
+    .btn-info{background:#dbeafe;color:#1e40af;}.btn-info:hover{background:#1e40af;color:white;}
+    .btn-green{background:var(--green);color:white;}.btn-green:hover{background:#1E3A2F;}
+    .btn-outline{background:transparent;color:var(--brn);border:1px solid var(--brnp);}.btn-outline:hover{background:var(--brn);color:white;}
+    .btn-wa{background:#25D366;color:white;}.btn-wa:hover{background:#1da851;}
+    .btn-sm{padding:0.28rem 0.65rem;font-size:0.6rem;}
+    .btn-xs{padding:0.2rem 0.5rem;font-size:0.55rem;}
+
+    /* ── TABLE ── */
+    .table-wrap{background:white;border:1px solid var(--parch);overflow:auto;}
+    table{width:100%;border-collapse:collapse;font-size:0.85rem;}
+    th{font-family:'DM Mono',monospace;font-size:0.58rem;letter-spacing:0.15em;text-transform:uppercase;color:rgba(44,40,37,0.45);padding:0.8rem 0.9rem;text-align:left;border-bottom:1px solid var(--parch);background:var(--warm);white-space:nowrap;}
+    td{padding:0.8rem 0.9rem;border-bottom:1px solid rgba(239,232,216,0.6);vertical-align:middle;}
+    tr:last-child td{border-bottom:none;}
+    tr:hover td{background:rgba(249,245,239,0.5);}
+
+    /* ── BADGES ── */
+    .badge{display:inline-block;font-family:'DM Mono',monospace;font-size:0.57rem;letter-spacing:0.08em;text-transform:uppercase;padding:0.18rem 0.5rem;}
+    .b-green{background:#d1fae5;color:#065f46;}.b-red{background:#fee2e2;color:#991b1b;}
+    .b-yellow{background:#fef3c7;color:#92400e;}.b-gray{background:#f3f4f6;color:#6b7280;}
+    .b-blue{background:#dbeafe;color:#1e40af;}.b-best{background:var(--brnl);color:white;}
+    .b-purple{background:#ede9fe;color:#5b21b6;}.b-teal{background:#ccfbf1;color:#0f766e;}
+
+    /* ── FORM ── */
+    .form-row{display:grid;grid-template-columns:1fr 1fr;gap:0.85rem;margin-bottom:0.85rem;}
+    .form-row.full{grid-template-columns:1fr;}.form-row.three{grid-template-columns:1fr 1fr 1fr;}
+    .form-group{display:flex;flex-direction:column;gap:0.35rem;}
+    .form-label{font-family:'DM Mono',monospace;font-size:0.58rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--brn);}
+    .form-input{border:1px solid var(--parch);padding:0.55rem 0.7rem;font-family:'DM Sans',sans-serif;font-size:0.88rem;color:var(--char);background:white;outline:none;width:100%;transition:border-color 0.2s;}
+    .form-input:focus{border-color:var(--brnl);}
+    select.form-input{cursor:pointer;}
+    .form-check{display:flex;align-items:center;gap:0.45rem;cursor:pointer;font-size:0.85rem;}
+    .form-check input{accent-color:var(--brn);width:15px;height:15px;}
+
+    /* ── MODAL ── */
+    .modal-overlay{position:fixed;inset:0;background:rgba(44,40,37,0.5);z-index:100;display:flex;align-items:center;justify-content:center;padding:1rem;opacity:0;pointer-events:none;transition:opacity 0.25s;}
+    .modal-overlay.open{opacity:1;pointer-events:all;}
+    .modal-box{background:white;width:100%;max-width:560px;max-height:90vh;overflow-y:auto;padding:1.75rem;transform:translateY(16px);transition:transform 0.25s;}
+    .modal-overlay.open .modal-box{transform:none;}
+    .modal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:1.35rem;}
+    .modal-header h3{font-family:'Playfair Display',serif;font-size:1.25rem;}
+    .modal-close{background:none;border:none;cursor:pointer;opacity:0.5;font-size:1.2rem;line-height:1;}
+    .modal-close:hover{opacity:1;}
+
+    /* ── BOOKING CARD ── */
+    .bk-card{background:white;border:1px solid var(--parch);padding:1.1rem;margin-bottom:0.75rem;transition:box-shadow 0.2s;}
+    .bk-card:hover{box-shadow:0 4px 16px rgba(44,40,37,0.08);}
+    .bk-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:0.65rem;gap:0.5rem;flex-wrap:wrap;}
+    .bk-id{font-family:'DM Mono',monospace;font-size:0.75rem;font-weight:600;letter-spacing:0.1em;color:var(--brn);}
+    .bk-meta{font-size:0.78rem;color:rgba(44,40,37,0.5);margin-top:0.15rem;line-height:1.5;}
+    .bk-facility{font-weight:600;font-size:0.88rem;color:var(--char);margin-bottom:0.25rem;}
+    .bk-body{border-top:1px solid var(--parch);padding-top:0.65rem;margin-top:0.65rem;}
+    .bk-info-row{display:flex;flex-wrap:wrap;gap:0.5rem 1.5rem;font-size:0.82rem;color:rgba(44,40,37,0.7);margin-bottom:0.5rem;}
+    .bk-actions{display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.75rem;}
+
+    /* ── ORDER CARD ── */
+    .order-card{background:white;border:1px solid var(--parch);padding:1.1rem;margin-bottom:0.75rem;}
+    .order-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:0.6rem;}
+    .order-num{font-family:'DM Mono',monospace;font-size:0.75rem;font-weight:600;letter-spacing:0.1em;color:var(--brn);}
+    .order-meta{font-size:0.78rem;color:rgba(44,40,37,0.5);margin-top:0.15rem;line-height:1.5;}
+    .order-items{font-size:0.83rem;border-top:1px solid var(--parch);padding-top:0.6rem;margin-top:0.6rem;}
+    .order-item-row{display:flex;justify-content:space-between;padding:0.15rem 0;}
+    .order-total{display:flex;justify-content:space-between;font-weight:600;border-top:1px solid var(--parch);margin-top:0.45rem;padding-top:0.45rem;font-size:0.88rem;}
+    .order-actions{display:flex;gap:0.4rem;margin-top:0.75rem;flex-wrap:wrap;}
+
+    /* ── CALENDAR ── */
+    .cal-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem;flex-wrap:wrap;gap:0.75rem;}
+    .cal-title{font-family:'Playfair Display',serif;font-size:1.3rem;}
+    .cal-nav{display:flex;align-items:center;gap:0.5rem;}
+    .cal-view-toggle{display:flex;border:1px solid var(--parch);overflow:hidden;}
+    .cal-view-btn{padding:0.4rem 0.9rem;font-family:'DM Mono',monospace;font-size:0.62rem;letter-spacing:0.1em;text-transform:uppercase;border:none;cursor:pointer;background:transparent;color:rgba(44,40,37,0.55);transition:all 0.2s;}
+    .cal-view-btn.active{background:var(--brnl);color:white;}
+
+    /* Monthly */
+    .cal-month{width:100%;}
+    .cal-grid-head{display:grid;grid-template-columns:repeat(7,1fr);margin-bottom:2px;}
+    .cal-day-label{text-align:center;font-family:'DM Mono',monospace;font-size:0.58rem;letter-spacing:0.12em;text-transform:uppercase;color:rgba(44,40,37,0.4);padding:0.5rem 0;}
+    .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;}
+    .cal-cell{background:white;border:1px solid var(--parch);min-height:90px;padding:0.4rem;cursor:pointer;transition:background 0.15s;position:relative;}
+    .cal-cell:hover{background:#fdf8f2;}
+    .cal-cell.other-month{background:var(--warm);opacity:0.5;}
+    .cal-cell.today{border-color:var(--brnl);}
+    .cal-cell.today .cal-date{background:var(--brnl);color:white;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;}
+    .cal-date{font-family:'DM Mono',monospace;font-size:0.7rem;font-weight:600;color:var(--char);margin-bottom:0.3rem;}
+    .cal-event{font-size:0.62rem;padding:0.15rem 0.35rem;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:2px;cursor:pointer;}
+    .cal-event.cowork{background:#fef3c7;color:#92400e;}
+    .cal-event.meeting{background:#d1fae5;color:#065f46;}
+    .cal-event.studio{background:#ede9fe;color:#5b21b6;}
+    .cal-event.order{background:#dbeafe;color:#1e40af;}
+    .cal-more{font-family:'DM Mono',monospace;font-size:0.55rem;color:var(--brnl);cursor:pointer;}
+
+    /* Weekly */
+    .cal-week{width:100%;overflow-x:auto;}
+    .week-grid{display:grid;grid-template-columns:60px repeat(7,1fr);min-width:600px;}
+    .week-head-cell{background:white;border:1px solid var(--parch);border-bottom:none;padding:0.5rem 0.3rem;text-align:center;}
+    .week-head-label{font-family:'DM Mono',monospace;font-size:0.58rem;letter-spacing:0.08em;text-transform:uppercase;color:rgba(44,40,37,0.45);}
+    .week-head-date{font-family:'Playfair Display',serif;font-size:1.1rem;color:var(--char);line-height:1;}
+    .week-head-date.today{color:var(--brnl);}
+    .week-time-col{font-family:'DM Mono',monospace;font-size:0.6rem;color:rgba(44,40,37,0.35);text-align:right;padding-right:0.5rem;}
+    .week-slot{border:1px solid var(--parch);border-top:none;min-height:44px;position:relative;padding:1px;}
+    .week-event{position:absolute;left:2px;right:2px;padding:0.15rem 0.3rem;font-size:0.6rem;overflow:hidden;cursor:pointer;border-radius:2px;line-height:1.3;}
+
+    /* ── Day Detail Modal ── */
+    .day-bk-item{padding:0.65rem;border:1px solid var(--parch);margin-bottom:0.5rem;font-size:0.83rem;}
+    .day-bk-item .fac{font-weight:600;margin-bottom:0.2rem;}
+    .day-bk-item .meta{font-size:0.75rem;color:rgba(44,40,37,0.5);}
+
+    /* ── Seed / Filter ── */
+    .seed-banner{background:#fef3c7;border:1px solid #fcd34d;padding:0.85rem 1.1rem;display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem;gap:1rem;flex-wrap:wrap;}
+    .seed-banner p{font-size:0.83rem;color:#92400e;}
+    .filter-bar{display:flex;gap:0.6rem;margin-bottom:1.1rem;align-items:center;flex-wrap:wrap;}
+    .filter-bar input,.filter-bar select{border:1px solid var(--parch);padding:0.45rem 0.7rem;font-size:0.83rem;outline:none;background:white;color:var(--char);}
+    .filter-bar input:focus,.filter-bar select:focus{border-color:var(--brnl);}
+
+    /* ── Toast ── */
+    #admin-toast{position:fixed;bottom:2rem;left:50%;transform:translateX(-50%) translateY(80px);background:var(--char);color:white;font-family:'DM Mono',monospace;font-size:0.68rem;letter-spacing:0.1em;padding:0.7rem 1.35rem;z-index:999;transition:transform 0.3s;white-space:nowrap;}
+    #admin-toast.show{transform:translateX(-50%) translateY(0);}
+
+    ::-webkit-scrollbar{width:4px;height:4px;}::-webkit-scrollbar-track{background:transparent;}::-webkit-scrollbar-thumb{background:var(--parch);}
+
+    @media(max-width:900px){
+      .stats-grid{grid-template-columns:repeat(2,1fr);}
+      #sidebar{width:52px;}
+      #sidebar .nav-item span,#sidebar .sidebar-logo span,#sidebar .sidebar-logo small,#sidebar .sidebar-section,#sidebar .sidebar-footer a span{display:none;}
+      #main{margin-left:52px;}
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══ LOGIN ══ -->
+<div id="login-screen">
+  <div id="login-box">
+    <h2>Post Tropis</h2>
+    <p>Admin Panel · Masuk untuk melanjutkan</p>
+    <div style="display:flex;flex-direction:column;gap:0.85rem;">
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input class="form-input" type="password" id="login-pass" placeholder="••••••••" onkeydown="if(event.key==='Enter')doLogin()"/>
+      </div>
+      <button class="btn btn-primary" style="width:100%;justify-content:center;padding:0.75rem;" onclick="doLogin()">Masuk ke Admin</button>
+      <p id="login-err" style="font-size:0.8rem;color:#C0392B;display:none;text-align:center;">Password salah.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SIDEBAR ══ -->
+<div id="sidebar">
+  <div class="sidebar-logo">
+    <span>Post Tropis</span>
+    <small>Admin Panel</small>
+  </div>
+  <div style="padding:0.6rem 0;flex:1;">
+    <div class="sidebar-section">Menu & Pesanan</div>
+    <button class="nav-item active" onclick="switchPanel('menu',this)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
+      <span>Kelola Menu</span>
+    </button>
+    <button class="nav-item" onclick="switchPanel('orders',this)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4zM3 6h18"/><path d="M16 10a4 4 0 01-8 0"/></svg>
+      <span>Pesanan Kafe</span>
+      <span class="badge-pill" id="badge-orders">0</span>
+    </button>
+
+    <div class="sidebar-section">Fasilitas</div>
+    <button class="nav-item" onclick="switchPanel('bookings',this)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+      <span>Booking Fasilitas</span>
+      <span class="badge-pill" id="badge-bookings">0</span>
+    </button>
+    <button class="nav-item" onclick="switchPanel('calendar',this)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>
+      <span>Kalender</span>
+    </button>
+  </div>
+  <div class="sidebar-footer">
+    <a href="index.html" style="font-size:0.72rem;color:rgba(249,245,239,0.35);text-decoration:none;font-family:'DM Mono',monospace;letter-spacing:0.1em;display:flex;align-items:center;gap:0.5rem;">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 3H6a2 2 0 00-2 2v14c0 1.1.9 2 2 2h4M17 8l-5 4 5 4M7 12h14"/></svg>
+      <span>Lihat Website</span>
+    </a>
+  </div>
+</div>
+
+<!-- ══ MAIN ══ -->
+<div id="main">
+  <div class="topbar">
+    <h1 id="topbar-title">Kelola Menu</h1>
+    <div id="topbar-actions">
+      <button class="btn btn-primary" onclick="openAddModal()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+        Tambah Menu
+      </button>
+    </div>
+  </div>
+
+  <div class="content">
+    <!-- STATS (shared) -->
+    <div class="stats-grid" id="stats-area">
+      <div class="stat-card"><div class="stat-num" id="stat-total">0</div><div class="stat-label">Total Menu</div></div>
+      <div class="stat-card"><div class="stat-num" id="stat-coffee">0</div><div class="stat-label">Coffee</div></div>
+      <div class="stat-card"><div class="stat-num" id="stat-nc">0</div><div class="stat-label">Non-Coffee</div></div>
+      <div class="stat-card"><div class="stat-num" id="stat-food">0</div><div class="stat-label">Food & Snacks</div></div>
+    </div>
+
+    <!-- ── PANEL MENU ── -->
+    <div class="panel active" id="panel-menu">
+      <div class="seed-banner" id="seed-banner" style="display:none;">
+        <p>🌱 Database menu kosong. Isi dengan <strong>30 menu starter</strong>?</p>
+        <button class="btn btn-primary" onclick="seedMenu()">Seed 30 Menu</button>
+      </div>
+      <div class="filter-bar">
+        <input id="menu-search" placeholder="Cari nama menu…" oninput="filterMenu()" style="flex:1;max-width:260px;"/>
+        <select id="menu-filter" onchange="filterMenu()" style="max-width:170px;">
+          <option value="">Semua Kategori</option>
+          <option value="coffee/espresso">Espresso</option>
+          <option value="coffee/manual">Manual Brew</option>
+          <option value="noncoffee">Non-Coffee</option>
+          <option value="food">Food & Snacks</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th>Nama</th><th>Kategori</th><th>Harga</th><th>Bestseller</th><th>Status</th><th>Aksi</th>
+          </tr></thead>
+          <tbody id="menu-tbody"><tr><td colspan="6" style="text-align:center;padding:2.5rem;color:rgba(44,40,37,0.35);">Memuat…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ── PANEL ORDERS ── -->
+    <div class="panel" id="panel-orders">
+      <div class="stats-grid" style="margin-bottom:1.25rem;">
+        <div class="stat-card"><div class="stat-num" id="ord-pending" style="color:#ef4444;">0</div><div class="stat-label">Pending</div></div>
+        <div class="stat-card"><div class="stat-num" id="ord-processing" style="color:var(--brnl);">0</div><div class="stat-label">Diproses</div></div>
+        <div class="stat-card"><div class="stat-num" id="ord-done" style="color:var(--sage);">0</div><div class="stat-label">Selesai</div></div>
+        <div class="stat-card"><div class="stat-num" id="ord-revenue" style="font-size:1.1rem;">Rp 0</div><div class="stat-label">Revenue</div></div>
+      </div>
+      <div class="filter-bar">
+        <select id="order-filter" onchange="filterOrders()" style="max-width:180px;">
+          <option value="">Semua Status</option>
+          <option value="pending">Pending</option>
+          <option value="processing">Diproses</option>
+          <option value="done">Selesai</option>
+          <option value="cancelled">Dibatalkan</option>
+        </select>
+      </div>
+      <div id="orders-container"><div style="text-align:center;padding:2.5rem;color:rgba(44,40,37,0.35);">Memuat…</div></div>
+    </div>
+
+    <!-- ── PANEL BOOKINGS ── -->
+    <div class="panel" id="panel-bookings">
+      <div class="stats-grid" style="margin-bottom:1.25rem;">
+        <div class="stat-card"><div class="stat-num" id="bk-pending" style="color:#ef4444;">0</div><div class="stat-label">Pending</div></div>
+        <div class="stat-card"><div class="stat-num" id="bk-confirmed" style="color:var(--brnl);">0</div><div class="stat-label">Dikonfirmasi</div></div>
+        <div class="stat-card"><div class="stat-num" id="bk-done" style="color:var(--sage);">0</div><div class="stat-label">Selesai</div></div>
+        <div class="stat-card"><div class="stat-num" id="bk-total">0</div><div class="stat-label">Total Booking</div></div>
+      </div>
+      <div class="filter-bar">
+        <select id="bk-filter" onchange="filterBookings()" style="max-width:180px;">
+          <option value="">Semua Status</option>
+          <option value="pending">Pending</option>
+          <option value="confirmed">Dikonfirmasi</option>
+          <option value="done">Selesai</option>
+          <option value="cancelled">Dibatalkan</option>
+        </select>
+        <select id="bk-fac-filter" onchange="filterBookings()" style="max-width:200px;">
+          <option value="">Semua Fasilitas</option>
+          <option value="Coworking">Co-Working Space</option>
+          <option value="Meeting">Meeting Room</option>
+          <option value="Studio">Studio</option>
+        </select>
+        <input id="bk-search" placeholder="Cari nama / ID…" oninput="filterBookings()" style="flex:1;max-width:220px;"/>
+      </div>
+      <div id="bookings-container"><div style="text-align:center;padding:2.5rem;color:rgba(44,40,37,0.35);">Memuat…</div></div>
+    </div>
+
+    <!-- ── PANEL CALENDAR ── -->
+    <div class="panel" id="panel-calendar">
+      <div class="cal-header">
+        <div class="cal-nav">
+          <button class="btn btn-outline btn-sm" onclick="calNav(-1)">←</button>
+          <span class="cal-title" id="cal-title">—</span>
+          <button class="btn btn-outline btn-sm" onclick="calNav(1)">→</button>
+          <button class="btn btn-sm" style="background:var(--parch);color:var(--char);" onclick="goToday()">Hari ini</button>
+        </div>
+        <div class="cal-view-toggle">
+          <button class="cal-view-btn active" id="view-month" onclick="setCalView('month')">Bulan</button>
+          <button class="cal-view-btn" id="view-week" onclick="setCalView('week')">Minggu</button>
+        </div>
+      </div>
+      <div id="cal-body"></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══ MODAL: ADD/EDIT MENU ══ -->
+<div class="modal-overlay" id="menu-modal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 id="modal-title">Tambah Menu</h3>
+      <button class="modal-close" onclick="closeModal('menu-modal')">✕</button>
+    </div>
+    <input type="hidden" id="edit-key"/>
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">Nama *</label><input class="form-input" id="f-name" placeholder="Flat White"/></div>
+      <div class="form-group"><label class="form-label">Harga (Rp) *</label><input class="form-input" id="f-price" type="number" placeholder="35000"/></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Kategori *</label>
+        <select class="form-input" id="f-cat">
+          <option value="coffee/espresso">☕ Espresso Based</option>
+          <option value="coffee/manual">☕ Manual Brew</option>
+          <option value="noncoffee">🍵 Non-Coffee</option>
+          <option value="food">🥐 Food & Snacks</option>
+        </select>
+      </div>
+      <div class="form-group"><label class="form-label">Urutan</label><input class="form-input" id="f-order" type="number" placeholder="1" min="1"/></div>
+    </div>
+    <div class="form-row full">
+      <div class="form-group"><label class="form-label">Deskripsi</label><textarea class="form-input" id="f-desc" rows="3" style="resize:vertical;"></textarea></div>
+    </div>
+    <div class="form-row">
+      <label class="form-check"><input type="checkbox" id="f-bestseller"/> Bestseller 🏅</label>
+      <label class="form-check"><input type="checkbox" id="f-available" checked/> Tersedia ✅</label>
+    </div>
+    <div style="display:flex;gap:0.65rem;margin-top:1.25rem;">
+      <button class="btn btn-primary" onclick="saveMenu()" style="flex:1;justify-content:center;">Simpan</button>
+      <button class="btn btn-outline" onclick="closeModal('menu-modal')">Batal</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MODAL: BOOKING DETAIL ══ -->
+<div class="modal-overlay" id="bk-modal">
+  <div class="modal-box" style="max-width:500px;">
+    <div class="modal-header">
+      <h3>Detail Booking</h3>
+      <button class="modal-close" onclick="closeModal('bk-modal')">✕</button>
+    </div>
+    <div id="bk-modal-body"></div>
+  </div>
+</div>
+
+<!-- ══ MODAL: DAY DETAIL ══ -->
+<div class="modal-overlay" id="day-modal">
+  <div class="modal-box" style="max-width:480px;">
+    <div class="modal-header">
+      <h3 id="day-modal-title">—</h3>
+      <button class="modal-close" onclick="closeModal('day-modal')">✕</button>
+    </div>
+    <div id="day-modal-body"></div>
+  </div>
+</div>
+
+<div id="admin-toast"></div>
+
+<script>
+// ─── CONFIG ──────────────────────────────────────────
+const ADMIN_PASS = 'posttropis2025';
+const WA_BOOKING = '6282189188918';
+const fmt = n => 'Rp ' + (n||0).toLocaleString('id-ID');
+const catLabel = c => ({'coffee/espresso':'Espresso','coffee/manual':'Manual Brew','noncoffee':'Non-Coffee','food':'Food & Snacks'})[c]||c;
+const ts = v => { if(!v)return'—'; try{return new Date(typeof v==='number'?v:v).toLocaleString('id-ID',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});}catch{return'—';} };
+const dateStr = d => new Date(d).toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+
+// ─── AUTH ─────────────────────────────────────────────
+function doLogin() {
+  if (document.getElementById('login-pass').value === ADMIN_PASS) {
+    document.getElementById('login-screen').style.display = 'none';
+  } else {
+    document.getElementById('login-err').style.display = 'block';
+    document.getElementById('login-pass').value = '';
+  }
+}
+
+// ─── NAV ──────────────────────────────────────────────
+const panelTitles = { menu:'Kelola Menu', orders:'Pesanan Kafe', bookings:'Booking Fasilitas', calendar:'Kalender Booking' };
+const panelActions = {
+  menu: '<button class="btn btn-primary" onclick="openAddModal()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>Tambah Menu</button>',
+  orders:'', bookings:'', calendar:''
+};
+function switchPanel(name, btn) {
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(b=>b.classList.remove('active'));
+  document.getElementById('panel-'+name).classList.add('active');
+  btn.classList.add('active');
+  document.getElementById('topbar-title').textContent = panelTitles[name];
+  document.getElementById('topbar-actions').innerHTML = panelActions[name]||'';
+  if (name==='calendar') renderCalendar();
+  // update stats area
+  if (name==='menu') showMenuStats();
+  else if (name==='orders') showOrderStats();
+  else if (name==='bookings') showBookingStats();
+  else document.getElementById('stats-area').style.display='none';
+}
+function showMenuStats(){
+  document.getElementById('stats-area').style.display='grid';
+  updateMenuStats(window._menuRaw||{});
+}
+function showOrderStats(){
+  document.getElementById('stats-area').style.display='grid';
+  document.getElementById('stats-area').innerHTML=`
+    <div class="stat-card"><div class="stat-num" id="ord-pending" style="color:#ef4444;">0</div><div class="stat-label">Pending</div></div>
+    <div class="stat-card"><div class="stat-num" id="ord-processing" style="color:var(--brnl);">0</div><div class="stat-label">Diproses</div></div>
+    <div class="stat-card"><div class="stat-num" id="ord-done" style="color:var(--sage);">0</div><div class="stat-label">Selesai</div></div>
+    <div class="stat-card"><div class="stat-num" id="ord-revenue" style="font-size:1.1rem;">Rp 0</div><div class="stat-label">Revenue</div></div>`;
+  updateOrderStats(window._ordersRaw||{});
+}
+function showBookingStats(){
+  document.getElementById('stats-area').style.display='grid';
+  document.getElementById('stats-area').innerHTML=`
+    <div class="stat-card"><div class="stat-num" id="bk-pending" style="color:#ef4444;">0</div><div class="stat-label">Pending</div></div>
+    <div class="stat-card"><div class="stat-num" id="bk-confirmed" style="color:var(--brnl);">0</div><div class="stat-label">Dikonfirmasi</div></div>
+    <div class="stat-card"><div class="stat-num" id="bk-done" style="color:var(--sage);">0</div><div class="stat-label">Selesai</div></div>
+    <div class="stat-card"><div class="stat-num" id="bk-total">0</div><div class="stat-label">Total Booking</div></div>`;
+  updateBookingStats(window._bookingsRaw||{});
+}
+
+// ─── MODAL ────────────────────────────────────────────
+function openModal(id){ document.getElementById(id).classList.add('open'); document.body.style.overflow='hidden'; }
+function closeModal(id){ document.getElementById(id).classList.remove('open'); document.body.style.overflow=''; }
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') document.querySelectorAll('.modal-overlay.open').forEach(m=>m.classList.remove('open')); });
+
+// ─── MENU STATS ───────────────────────────────────────
+function updateMenuStats(data){
+  const e=data.coffee?.espresso?Object.values(data.coffee.espresso).length:0;
+  const m=data.coffee?.manual?Object.values(data.coffee.manual).length:0;
+  const nc=data.noncoffee?Object.values(data.noncoffee).length:0;
+  const f=data.food?Object.values(data.food).length:0;
+  const total=e+m+nc+f;
+  const sa=document.getElementById('stats-area');
+  if(!sa||!sa.querySelector('#stat-total'))return;
+  sa.innerHTML=`
+    <div class="stat-card"><div class="stat-num" id="stat-total">${total}</div><div class="stat-label">Total Menu</div></div>
+    <div class="stat-card"><div class="stat-num" id="stat-coffee">${e+m}</div><div class="stat-label">Coffee</div></div>
+    <div class="stat-card"><div class="stat-num" id="stat-nc">${nc}</div><div class="stat-label">Non-Coffee</div></div>
+    <div class="stat-card"><div class="stat-num" id="stat-food">${f}</div><div class="stat-label">Food & Snacks</div></div>`;
+  document.getElementById('seed-banner').style.display=total===0?'flex':'none';
+}
+
+// ─── FLATTEN MENU ─────────────────────────────────────
+function flattenMenu(data){
+  const rows=[];
+  const push=(cat,obj)=>obj&&Object.entries(obj).forEach(([k,v])=>rows.push({key:k,cat,...v}));
+  push('coffee/espresso',data.coffee?.espresso);
+  push('coffee/manual',data.coffee?.manual);
+  push('noncoffee',data.noncoffee);
+  push('food',data.food);
+  return rows;
+}
+let _allMenuRows=[];
+function renderMenuTable(data){ _allMenuRows=flattenMenu(data); filterMenu(); }
+function filterMenu(){
+  const q=(document.getElementById('menu-search')?.value||'').toLowerCase();
+  const cat=document.getElementById('menu-filter')?.value||'';
+  const rows=_allMenuRows.filter(r=>(!q||r.name?.toLowerCase().includes(q))&&(!cat||r.cat===cat));
+  const tbody=document.getElementById('menu-tbody');
+  if(!tbody)return;
+  if(rows.length===0){tbody.innerHTML='<tr><td colspan="6" style="text-align:center;padding:2rem;color:rgba(44,40,37,0.35);">Tidak ada menu.</td></tr>';return;}
+  tbody.innerHTML=rows.map(r=>`
+    <tr>
+      <td><strong>${r.name||'—'}</strong><br/><span style="font-size:0.75rem;color:rgba(44,40,37,0.45);">${(r.desc||'').slice(0,50)}${(r.desc||'').length>50?'…':''}</span></td>
+      <td><span class="badge b-gray">${catLabel(r.cat)}</span></td>
+      <td><span style="font-family:'DM Mono',monospace;font-size:0.83rem;color:var(--brnl);">${fmt(r.price)}</span></td>
+      <td>${r.bestseller?'<span class="badge b-best">Best</span>':'<span style="color:rgba(44,40,37,0.25);font-size:0.75rem;">—</span>'}</td>
+      <td>${r.available!==false?'<span class="badge b-green">Tersedia</span>':'<span class="badge b-red">Habis</span>'}</td>
+      <td><div style="display:flex;gap:0.3rem;flex-wrap:wrap;">
+        <button class="btn btn-outline btn-sm" onclick="openEditModal('${r.key}','${r.cat}')">Edit</button>
+        <button class="btn btn-sm ${r.available!==false?'btn-warn':'btn-success'}" onclick="toggleAvail('${r.key}','${r.cat}',${r.available!==false})">${r.available!==false?'Habis':'Aktifkan'}</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteMenu('${r.key}','${r.cat}','${(r.name||'').replace(/'/g,"\\'")}')">Hapus</button>
+      </div></td>
+    </tr>`).join('');
+}
+
+// ─── MENU MODAL ───────────────────────────────────────
+function openAddModal(){
+  document.getElementById('modal-title').textContent='Tambah Menu Baru';
+  document.getElementById('edit-key').value='';
+  ['f-name','f-price','f-desc','f-order'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('f-cat').value='coffee/espresso';
+  document.getElementById('f-bestseller').checked=false;
+  document.getElementById('f-available').checked=true;
+  openModal('menu-modal');
+}
+function openEditModal(key,cat){
+  const row=_allMenuRows.find(r=>r.key===key&&r.cat===cat);if(!row)return;
+  document.getElementById('modal-title').textContent='Edit Menu';
+  document.getElementById('edit-key').value=key+'|'+cat;
+  document.getElementById('f-name').value=row.name||'';
+  document.getElementById('f-price').value=row.price||'';
+  document.getElementById('f-cat').value=cat;
+  document.getElementById('f-desc').value=row.desc||'';
+  document.getElementById('f-order').value=row.order||'';
+  document.getElementById('f-bestseller').checked=!!row.bestseller;
+  document.getElementById('f-available').checked=row.available!==false;
+  openModal('menu-modal');
+}
+function catToPath(cat){ return cat.startsWith('coffee/')?'menu/coffee/'+cat.split('/')[1]:'menu/'+cat; }
+async function saveMenu(){
+  const name=document.getElementById('f-name').value.trim();
+  const price=parseInt(document.getElementById('f-price').value);
+  const cat=document.getElementById('f-cat').value;
+  if(!name||!price){toast('Nama dan harga wajib diisi ✗');return;}
+  const item={name,price,desc:document.getElementById('f-desc').value.trim(),order:parseInt(document.getElementById('f-order').value)||99,bestseller:document.getElementById('f-bestseller').checked,available:document.getElementById('f-available').checked};
+  const editRaw=document.getElementById('edit-key').value;
+  const path=catToPath(cat);
+  if(editRaw){
+    const[oldKey,oldCat]=editRaw.split('|');
+    if(oldCat!==cat){
+      await window.FB.remove(window.FB.ref(window.FB.db,catToPath(oldCat)+'/'+oldKey));
+      await window.FB.set(window.FB.push(window.FB.ref(window.FB.db,path)),item);
+    } else { await window.FB.set(window.FB.ref(window.FB.db,path+'/'+oldKey),item); }
+    toast('Menu diperbarui ✓');
+  } else {
+    await window.FB.set(window.FB.push(window.FB.ref(window.FB.db,path)),item);
+    toast('Menu ditambahkan ✓');
+  }
+  closeModal('menu-modal');
+}
+async function toggleAvail(key,cat,isAvail){
+  await window.FB.update(window.FB.ref(window.FB.db,catToPath(cat)+'/'+key),{available:!isAvail});
+  toast(isAvail?'Menu ditandai habis':'Menu diaktifkan ✓');
+}
+async function deleteMenu(key,cat,name){
+  if(!confirm(`Hapus "${name}"?`))return;
+  await window.FB.remove(window.FB.ref(window.FB.db,catToPath(cat)+'/'+key));
+  toast(`"${name}" dihapus.`);
+}
+
+// ─── ORDERS ───────────────────────────────────────────
+function updateOrderStats(data){
+  const orders=Object.values(data);
+  const el=id=>document.getElementById(id);
+  if(!el('ord-pending'))return;
+  el('ord-pending').textContent   =orders.filter(o=>o.status==='pending').length;
+  el('ord-processing').textContent=orders.filter(o=>o.status==='processing').length;
+  el('ord-done').textContent      =orders.filter(o=>o.status==='done').length;
+  el('ord-revenue').textContent   =fmt(orders.filter(o=>o.status==='done').reduce((s,o)=>s+(o.total||0),0));
+  const pending=orders.filter(o=>o.status==='pending').length;
+  const b=document.getElementById('badge-orders');
+  b.style.display=pending>0?'':'none'; b.textContent=pending;
+}
+let _allOrders={};
+function renderOrders(data){ _allOrders=data; filterOrders(); }
+function filterOrders(){
+  const fv=document.getElementById('order-filter')?.value||'';
+  const entries=Object.entries(_allOrders).sort((a,b)=>(b[1].createdAt||0)-(a[1].createdAt||0));
+  const filtered=fv?entries.filter(([,o])=>o.status===fv):entries;
+  const c=document.getElementById('orders-container');if(!c)return;
+  if(filtered.length===0){c.innerHTML='<div style="text-align:center;padding:2.5rem;color:rgba(44,40,37,0.35);">Tidak ada pesanan.</div>';return;}
+  const sb=s=>({pending:'<span class="badge b-yellow">Pending</span>',processing:'<span class="badge b-blue">Diproses</span>',done:'<span class="badge b-green">Selesai</span>',cancelled:'<span class="badge b-red">Dibatalkan</span>'})[s]||`<span class="badge b-gray">${s}</span>`;
+  c.innerHTML=filtered.map(([key,o])=>`
+    <div class="order-card">
+      <div class="order-header">
+        <div><div class="order-num">${o.orderNumber||key.slice(-6).toUpperCase()}</div>
+        <div class="order-meta">${o.customerName||'—'} ${o.tableNote?'· '+o.tableNote:''}</div>
+        <div class="order-meta">${({qris:'📱',bca:'🏦',cash:'💵'})[o.paymentMethod]||'💳'} ${(o.paymentMethod||'').toUpperCase()} · ${ts(o.createdAt)}</div></div>
+        <div>${sb(o.status)}</div>
+      </div>
+      <div class="order-items">
+        ${(o.items||[]).map(i=>`<div class="order-item-row"><span>${i.name} ×${i.qty}</span><span>${fmt(i.price*i.qty)}</span></div>`).join('')}
+        <div class="order-item-row" style="color:rgba(44,40,37,0.4);font-size:0.78rem;"><span>Pajak 10%</span><span>${fmt(o.tax)}</span></div>
+        <div class="order-total"><span>Total</span><span style="color:var(--brnl);">${fmt(o.total)}</span></div>
+      </div>
+      <div class="order-actions">
+        ${o.status==='pending'?`<button class="btn btn-primary btn-sm" onclick="updateOrderStatus('${key}','processing')">▶ Proses</button>`:''}
+        ${o.status==='processing'?`<button class="btn btn-success btn-sm" onclick="updateOrderStatus('${key}','done')">✓ Selesai</button>`:''}
+        ${o.status!=='done'&&o.status!=='cancelled'?`<button class="btn btn-danger btn-sm" onclick="updateOrderStatus('${key}','cancelled')">✕ Batalkan</button>`:''}
+        <button class="btn btn-outline btn-sm" onclick="deleteOrder('${key}','${o.orderNumber||''}')">Hapus</button>
+      </div>
+    </div>`).join('');
+}
+async function updateOrderStatus(key,status){
+  await window.FB.update(window.FB.ref(window.FB.db,'orders/'+key),{status});
+  toast('Status pesanan diperbarui ✓');
+}
+async function deleteOrder(key,num){
+  if(!confirm(`Hapus pesanan ${num||key}?`))return;
+  await window.FB.remove(window.FB.ref(window.FB.db,'orders/'+key));
+  toast('Pesanan dihapus.');
+}
+
+// ─── BOOKINGS ─────────────────────────────────────────
+function updateBookingStats(data){
+  const bks=Object.values(data);
+  const el=id=>document.getElementById(id);
+  if(!el('bk-pending'))return;
+  el('bk-pending').textContent  =bks.filter(b=>b.status==='pending').length;
+  el('bk-confirmed').textContent=bks.filter(b=>b.status==='confirmed').length;
+  el('bk-done').textContent     =bks.filter(b=>b.status==='done').length;
+  el('bk-total').textContent    =bks.length;
+  const pending=bks.filter(b=>b.status==='pending').length;
+  const badge=document.getElementById('badge-bookings');
+  badge.style.display=pending>0?'':'none'; badge.textContent=pending;
+}
+
+let _allBookings={};
+function renderBookings(data){ _allBookings=data; filterBookings(); }
+function filterBookings(){
+  const fv=document.getElementById('bk-filter')?.value||'';
+  const ff=document.getElementById('bk-fac-filter')?.value||'';
+  const q=(document.getElementById('bk-search')?.value||'').toLowerCase();
+  const entries=Object.entries(_allBookings).sort((a,b)=>(b[1].createdAt||0)-(a[1].createdAt||0));
+  const filtered=entries.filter(([key,b])=>{
+    if(fv&&b.status!==fv)return false;
+    if(ff&&!(b.facility||'').includes(ff))return false;
+    if(q&&!(b.name||'').toLowerCase().includes(q)&&!(b.bookingId||'').toLowerCase().includes(q))return false;
+    return true;
+  });
+  const c=document.getElementById('bookings-container');if(!c)return;
+  if(filtered.length===0){c.innerHTML='<div style="text-align:center;padding:2.5rem;color:rgba(44,40,37,0.35);">Tidak ada booking.</div>';return;}
+  const sb=s=>({
+    pending:   '<span class="badge b-yellow">Pending</span>',
+    confirmed: '<span class="badge b-blue">Dikonfirmasi</span>',
+    done:      '<span class="badge b-green">Selesai</span>',
+    cancelled: '<span class="badge b-red">Dibatalkan</span>'
+  })[s]||`<span class="badge b-gray">${s||'—'}</span>`;
+  const dpIcon=m=>({qris:'📱',bca:'🏦',cash:'💵'})[m]||'💳';
+  c.innerHTML=filtered.map(([key,b])=>`
+    <div class="bk-card">
+      <div class="bk-header">
+        <div>
+          <div class="bk-id">${b.bookingId||key.slice(-6).toUpperCase()}</div>
+          <div class="bk-facility">${b.facility||'—'}</div>
+          <div class="bk-meta">👤 ${b.name||'—'} · 📱 ${b.wa||'—'}</div>
+        </div>
+        <div>${sb(b.status)}</div>
+      </div>
+      <div class="bk-body">
+        <div class="bk-info-row">
+          <span>📅 ${b.date?dateStr(b.date):'—'}</span>
+          <span>🕐 ${b.time||'—'} WIT</span>
+          <span>${dpIcon(b.dpMethod)} DP: ${(b.dpMethod||'—').toUpperCase()}</span>
+          <span>📝 ${ts(b.createdAt)}</span>
+        </div>
+        ${b.note?`<div style="font-size:0.8rem;color:rgba(44,40,37,0.55);background:var(--warm);padding:0.4rem 0.6rem;margin-top:0.4rem;">📌 ${b.note}</div>`:''}
+        <div class="bk-actions">
+          ${b.status==='pending'?`<button class="btn btn-primary btn-sm" onclick="confirmBooking('${key}','${(b.wa||'').replace(/'/g,"\\'")}','${(b.name||'').replace(/'/g,"\\'")}','${(b.bookingId||'').replace(/'/g,"\\'")}','${(b.facility||'').replace(/'/g,"\\'")}','${b.date||''}','${b.time||''}')">✓ Konfirmasi + WA</button>`:''}
+          ${b.status==='confirmed'?`<button class="btn btn-success btn-sm" onclick="updateBkStatus('${key}','done')">✓ Tandai Selesai</button>`:''}
+          ${b.status!=='done'&&b.status!=='cancelled'?`<button class="btn btn-danger btn-sm" onclick="cancelBooking('${key}','${(b.wa||'').replace(/'/g,"\\'")}','${(b.name||'').replace(/'/g,"\\'")}','${(b.bookingId||'').replace(/'/g,"\\'")}')">✕ Batalkan + WA</button>`:''}
+          <button class="btn btn-outline btn-sm" onclick="openBkDetail('${key}')">Detail</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteBooking('${key}')">Hapus</button>
+        </div>
+      </div>
+    </div>`).join('');
+}
+
+async function confirmBooking(key,wa,name,bookingId,facility,date,time){
+  await window.FB.update(window.FB.ref(window.FB.db,'bookings/'+key),{status:'confirmed'});
+  const msg=encodeURIComponent(`Halo ${name}! 🎉\n\nBooking kamu di *Post Tropis* sudah *DIKONFIRMASI*!\n\n📋 *ID Booking:* ${bookingId}\n🏢 *Fasilitas:* ${facility}\n📅 *Tanggal:* ${date}\n🕐 *Jam:* ${time} WIT\n\nSampai jumpa di Post Tropis! ☕\n_Tim Post Tropis_`);
+  window.open(`https://wa.me/${wa.replace(/\D/g,'')||WA_BOOKING}?text=${msg}`,'_blank');
+  toast('Booking dikonfirmasi & WA terkirim ✓');
+}
+async function cancelBooking(key,wa,name,bookingId){
+  if(!confirm('Batalkan booking ini?'))return;
+  await window.FB.update(window.FB.ref(window.FB.db,'bookings/'+key),{status:'cancelled'});
+  const msg=encodeURIComponent(`Halo ${name},\n\nMohon maaf, booking kamu (*${bookingId}*) di Post Tropis terpaksa *dibatalkan*.\n\nSilakan hubungi kami untuk reschedule atau info lebih lanjut.\n\n📞 ${WA_BOOKING}\n_Tim Post Tropis_`);
+  window.open(`https://wa.me/${wa.replace(/\D/g,'')||WA_BOOKING}?text=${msg}`,'_blank');
+  toast('Booking dibatalkan & WA terkirim.');
+}
+async function updateBkStatus(key,status){
+  await window.FB.update(window.FB.ref(window.FB.db,'bookings/'+key),{status});
+  toast('Status booking diperbarui ✓');
+}
+async function deleteBooking(key){
+  if(!confirm('Hapus booking ini?'))return;
+  await window.FB.remove(window.FB.ref(window.FB.db,'bookings/'+key));
+  toast('Booking dihapus.');
+}
+function openBkDetail(key){
+  const b=_allBookings[key]; if(!b)return;
+  const sb=s=>({pending:'<span class="badge b-yellow">Pending</span>',confirmed:'<span class="badge b-blue">Dikonfirmasi</span>',done:'<span class="badge b-green">Selesai</span>',cancelled:'<span class="badge b-red">Dibatalkan</span>'})[s]||`<span class="badge b-gray">${s}</span>`;
+  document.getElementById('bk-modal-body').innerHTML=`
+    <div style="display:flex;flex-direction:column;gap:0.75rem;font-size:0.88rem;">
+      <div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-family:'DM Mono',monospace;font-size:0.8rem;letter-spacing:0.1em;">${b.bookingId||key.slice(-6)}</strong>${sb(b.status)}</div>
+      <div style="background:var(--warm);padding:0.85rem;display:flex;flex-direction:column;gap:0.45rem;">
+        <div><span style="color:rgba(44,40,37,0.5);">Fasilitas:</span> <strong>${b.facility||'—'}</strong></div>
+        <div><span style="color:rgba(44,40,37,0.5);">Tanggal:</span> ${b.date?dateStr(b.date):'—'}</div>
+        <div><span style="color:rgba(44,40,37,0.5);">Jam Mulai:</span> ${b.time||'—'} WIT</div>
+        <div><span style="color:rgba(44,40,37,0.5);">Metode DP:</span> ${(b.dpMethod||'—').toUpperCase()}</div>
+        <div><span style="color:rgba(44,40,37,0.5);">Dibuat:</span> ${ts(b.createdAt)}</div>
+      </div>
+      <div style="background:var(--parch);padding:0.85rem;display:flex;flex-direction:column;gap:0.35rem;">
+        <div><strong>👤 ${b.name||'—'}</strong></div>
+        <div>📱 ${b.wa||'—'}</div>
+        ${b.note?`<div style="margin-top:0.25rem;font-size:0.82rem;color:rgba(44,40,37,0.6);">📌 ${b.note}</div>`:''}
+      </div>
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+        <a href="https://wa.me/${(b.wa||WA_BOOKING).replace(/\D/g,'')}" target="_blank" class="btn btn-wa btn-sm">📱 Chat WA</a>
+        ${b.status==='pending'?`<button class="btn btn-primary btn-sm" onclick="closeModal('bk-modal');confirmBooking('${key}','${(b.wa||'').replace(/'/g,"\\'")}','${(b.name||'').replace(/'/g,"\\'")}','${b.bookingId||''}','${(b.facility||'').replace(/'/g,"\\'")}','${b.date||''}','${b.time||''}')">✓ Konfirmasi</button>`:''}
+      </div>
+    </div>`;
+  openModal('bk-modal');
+}
+
+// ─── CALENDAR ─────────────────────────────────────────
+let calView='month';
+let calDate=new Date();
+function setCalView(v){ calView=v; document.getElementById('view-month').classList.toggle('active',v==='month'); document.getElementById('view-week').classList.toggle('active',v==='week'); renderCalendar(); }
+function calNav(d){ if(calView==='month'){calDate.setMonth(calDate.getMonth()+d);}else{calDate.setDate(calDate.getDate()+7*d);} renderCalendar(); }
+function goToday(){ calDate=new Date(); renderCalendar(); }
+
+function getFacilityClass(facility=''){
+  const f=facility.toLowerCase();
+  if(f.includes('cowork'))return'cowork';
+  if(f.includes('meeting'))return'meeting';
+  if(f.includes('studio'))return'studio';
+  return'cowork';
+}
+
+function renderCalendar(){
+  if(!document.getElementById('panel-calendar').classList.contains('active'))return;
+  if(calView==='month') renderMonthCal();
+  else renderWeekCal();
+}
+
+function renderMonthCal(){
+  const y=calDate.getFullYear(), m=calDate.getMonth();
+  document.getElementById('cal-title').textContent=calDate.toLocaleDateString('id-ID',{month:'long',year:'numeric'});
+  const firstDay=new Date(y,m,1).getDay();
+  const daysInMonth=new Date(y,m+1,0).getDate();
+  const daysInPrev=new Date(y,m,0).getDate();
+  const today=new Date();
+  // all bookings indexed by date
+  const bkByDate={};
+  Object.entries(window._bookingsRaw||{}).forEach(([key,b])=>{
+    if(!b.date||b.status==='cancelled')return;
+    if(!bkByDate[b.date])bkByDate[b.date]=[];
+    bkByDate[b.date].push({key,...b});
+  });
+  const days=['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
+  let html=`<div class="cal-month"><div class="cal-grid-head">${days.map(d=>`<div class="cal-day-label">${d}</div>`).join('')}</div><div class="cal-grid">`;
+  // prev month trailing
+  for(let i=0;i<firstDay;i++){
+    const d=daysInPrev-firstDay+1+i;
+    html+=`<div class="cal-cell other-month"><div class="cal-date">${d}</div></div>`;
+  }
+  // current month
+  for(let d=1;d<=daysInMonth;d++){
+    const dateKey=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const isToday=today.getDate()===d&&today.getMonth()===m&&today.getFullYear()===y;
+    const events=bkByDate[dateKey]||[];
+    const maxShow=2;
+    const shown=events.slice(0,maxShow);
+    const more=events.length-maxShow;
+    html+=`<div class="cal-cell${isToday?' today':''}" onclick="openDayModal('${dateKey}')">
+      <div class="cal-date">${d}</div>
+      ${shown.map(e=>`<div class="cal-event ${getFacilityClass(e.facility)}" title="${e.name} — ${e.facility}">${e.time||''} ${(e.name||'').split(' ')[0]}</div>`).join('')}
+      ${more>0?`<div class="cal-more">+${more} lagi</div>`:''}
+    </div>`;
+  }
+  // next month leading
+  const totalCells=firstDay+daysInMonth;
+  const remaining=totalCells%7===0?0:7-(totalCells%7);
+  for(let i=1;i<=remaining;i++) html+=`<div class="cal-cell other-month"><div class="cal-date">${i}</div></div>`;
+  html+=`</div></div>`;
+
+  // Legend
+  html+=`<div style="display:flex;gap:1rem;flex-wrap:wrap;margin-top:1rem;font-size:0.72rem;font-family:'DM Mono',monospace;">
+    <span><span class="cal-event cowork" style="display:inline-block;padding:0.1rem 0.5rem;border-radius:2px;">■</span> Co-Working</span>
+    <span><span class="cal-event meeting" style="display:inline-block;padding:0.1rem 0.5rem;border-radius:2px;">■</span> Meeting Room</span>
+    <span><span class="cal-event studio" style="display:inline-block;padding:0.1rem 0.5rem;border-radius:2px;">■</span> Studio</span>
+  </div>`;
+  document.getElementById('cal-body').innerHTML=html;
+}
+
+function renderWeekCal(){
+  // Get start of week (Sunday)
+  const startOfWeek=new Date(calDate);
+  startOfWeek.setDate(calDate.getDate()-calDate.getDay());
+  const endOfWeek=new Date(startOfWeek); endOfWeek.setDate(startOfWeek.getDate()+6);
+  document.getElementById('cal-title').textContent=
+    startOfWeek.toLocaleDateString('id-ID',{day:'numeric',month:'short'})+' – '+
+    endOfWeek.toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
+
+  const today=new Date();
+  const days=[];
+  for(let i=0;i<7;i++){
+    const d=new Date(startOfWeek); d.setDate(startOfWeek.getDate()+i);
+    days.push(d);
+  }
+
+  // Index bookings by date
+  const bkByDate={};
+  Object.entries(window._bookingsRaw||{}).forEach(([key,b])=>{
+    if(!b.date||b.status==='cancelled')return;
+    if(!bkByDate[b.date])bkByDate[b.date]=[];
+    bkByDate[b.date].push({key,...b});
+  });
+
+  const hours=Array.from({length:16},(_,i)=>i+7); // 07:00 - 22:00
+  const dayNames=['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
+
+  let html=`<div class="cal-week"><div class="week-grid">`;
+  // Header row
+  html+=`<div class="week-head-cell"></div>`;
+  days.forEach((d,i)=>{
+    const isToday=d.toDateString()===today.toDateString();
+    html+=`<div class="week-head-cell">
+      <div class="week-head-label">${dayNames[i]}</div>
+      <div class="week-head-date${isToday?' today':''}">${d.getDate()}</div>
+    </div>`;
+  });
+  // Time slots
+  hours.forEach(h=>{
+    html+=`<div class="week-time-col" style="grid-column:1;padding-top:0.3rem;">${String(h).padStart(2,'0')}:00</div>`;
+    days.forEach(d=>{
+      const dateKey=d.toISOString().split('T')[0];
+      const events=(bkByDate[dateKey]||[]).filter(e=>{
+        if(!e.time)return false;
+        const eH=parseInt(e.time.split(':')[0]);
+        return eH===h;
+      });
+      html+=`<div class="week-slot" style="position:relative;">
+        ${events.map(e=>`<div class="week-event ${getFacilityClass(e.facility)}" onclick="openBkDetail('${e.key}')" title="${e.name} — ${e.facility}">
+          <strong>${e.time}</strong> ${(e.name||'').split(' ')[0]}<br/><span style="opacity:0.8;font-size:0.55rem;">${(e.facility||'').split('—')[0].trim()}</span>
+        </div>`).join('')}
+      </div>`;
+    });
+  });
+  html+=`</div></div>`;
+  html+=`<div style="display:flex;gap:1rem;flex-wrap:wrap;margin-top:1rem;font-size:0.72rem;font-family:'DM Mono',monospace;">
+    <span><span class="cal-event cowork" style="display:inline-block;padding:0.1rem 0.5rem;border-radius:2px;">■</span> Co-Working</span>
+    <span><span class="cal-event meeting" style="display:inline-block;padding:0.1rem 0.5rem;border-radius:2px;">■</span> Meeting Room</span>
+    <span><span class="cal-event studio" style="display:inline-block;padding:0.1rem 0.5rem;border-radius:2px;">■</span> Studio</span>
+  </div>`;
+  document.getElementById('cal-body').innerHTML=html;
+}
+
+function openDayModal(dateKey){
+  const bks=Object.entries(window._bookingsRaw||{})
+    .filter(([,b])=>b.date===dateKey&&b.status!=='cancelled')
+    .sort((a,b)=>(a[1].time||'').localeCompare(b[1].time||''));
+  document.getElementById('day-modal-title').textContent=
+    new Date(dateKey+'T12:00:00').toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  const sb=s=>({pending:'<span class="badge b-yellow">Pending</span>',confirmed:'<span class="badge b-blue">Dikonfirmasi</span>',done:'<span class="badge b-green">Selesai</span>'})[s]||`<span class="badge b-gray">${s}</span>`;
+  if(bks.length===0){
+    document.getElementById('day-modal-body').innerHTML='<div style="text-align:center;padding:2rem;color:rgba(44,40,37,0.35);">Tidak ada booking hari ini.</div>';
+  } else {
+    document.getElementById('day-modal-body').innerHTML=bks.map(([key,b])=>`
+      <div class="day-bk-item">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:0.3rem;">
+          <div class="fac">${b.facility||'—'}</div>${sb(b.status)}
+        </div>
+        <div class="meta">🕐 ${b.time||'—'} WIT · 👤 ${b.name||'—'} · 📱 ${b.wa||'—'}</div>
+        ${b.note?`<div class="meta" style="margin-top:0.2rem;">📌 ${b.note}</div>`:''}
+        <div style="display:flex;gap:0.4rem;margin-top:0.5rem;">
+          ${b.status==='pending'?`<button class="btn btn-primary btn-xs" onclick="closeModal('day-modal');confirmBooking('${key}','${(b.wa||'').replace(/'/g,"\\'")}','${(b.name||'').replace(/'/g,"\\'")}','${b.bookingId||''}','${(b.facility||'').replace(/'/g,"\\'")}','${b.date||''}','${b.time||''}')">✓ Konfirmasi</button>`:''}
+          <button class="btn btn-outline btn-xs" onclick="closeModal('day-modal');openBkDetail('${key}')">Detail</button>
+        </div>
+      </div>`).join('');
+  }
+  openModal('day-modal');
+}
+
+// ─── TOAST / SOUND ────────────────────────────────────
+function toast(msg,dur=2500){
+  const t=document.getElementById('admin-toast');
+  t.textContent=msg;t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),dur);
+}
+
+// ─── SEED 30 MENU ─────────────────────────────────────
+async function seedMenu(){
+  const seed={
+    coffee:{
+      espresso:[
+        {name:'Post Tropis Signature',price:38000,desc:'Blend eksklusif — espresso bold dengan sentuhan cokelat gelap dan karamel kompleks.',bestseller:true,available:true,order:1},
+        {name:'Cappuccino',price:35000,desc:'Double shot, susu steam sempurna, microfoam lembut dengan rasio klasik 1:1:1.',bestseller:false,available:true,order:2},
+        {name:'Flat White',price:36000,desc:'Ristretto double shot dengan sedikit susu panas — creamy, intense, dan buttery.',bestseller:true,available:true,order:3},
+        {name:'Cortado',price:32000,desc:'Equal parts espresso dan susu hangat, mengurangi keasaman tanpa kehilangan karakter.',bestseller:false,available:true,order:4},
+        {name:'Dirty Matcha',price:42000,desc:'Shot espresso dituang perlahan di atas matcha latte — dua dunia yang bertemu indah.',bestseller:true,available:true,order:5},
+        {name:'Affogato',price:40000,desc:'Satu scoop vanilla ice cream di-"drowning" dalam espresso panas. Simpel. Sempurna.',bestseller:false,available:true,order:6},
+        {name:'Piccolo Latte',price:33000,desc:'Ristretto dengan steamed milk dalam gelas kecil — intense tapi smooth.',bestseller:false,available:true,order:7},
+        {name:'Lungo',price:30000,desc:'Espresso dengan ekstraksi panjang — lebih ringan, lebih besar, lebih santai.',bestseller:false,available:true,order:8},
+        {name:'Café Mocha',price:38000,desc:'Espresso, dark chocolate premium, susu steam, dan whipped cream ringan.',bestseller:false,available:true,order:9},
+        {name:'Latte Gula Aren',price:39000,desc:'Espresso dengan susu segar dan manisnya gula aren Sulawesi asli.',bestseller:true,available:true,order:10},
+      ],
+      manual:[
+        {name:'V60 Pour Over',price:45000,desc:'Single origin pilihan hari ini, pour-over sabar untuk profil citrus dan floral.',bestseller:true,available:true,order:1},
+        {name:'Aeropress',price:42000,desc:'Pressure brewing yang menghasilkan kopi pekat, smooth, body medium.',bestseller:false,available:true,order:2},
+        {name:'Chemex',price:48000,desc:'Filter tebal menahan semua minyak kopi untuk hasil bersih dan tea-like.',bestseller:false,available:true,order:3},
+        {name:'Cold Brew',price:40000,desc:'Kopi direndam 18 jam dalam air dingin — smooth, low acid, refreshing.',bestseller:true,available:true,order:4},
+        {name:'Siphon Coffee',price:55000,desc:'Teknik seduh teatrikal — kopi crystal-clear dengan aroma maksimal.',bestseller:false,available:true,order:5},
+      ]
+    },
+    noncoffee:[
+      {name:'Ceremonial Matcha',price:40000,desc:'Grade ceremonial dari Uji, Kyoto — dikocok dengan chasen bamboo.',bestseller:true,available:true,order:1},
+      {name:'Matcha Latte',price:38000,desc:'Matcha premium dengan susu oat pilihan — creamy, earthy, sedikit manis.',bestseller:true,available:true,order:2},
+      {name:'Hojicha Latte',price:36000,desc:'Teh hijau Jepang yang dipanggang — aroma hazelnut dan caramel yang hangat.',bestseller:false,available:true,order:3},
+      {name:'Earl Grey Latte',price:35000,desc:'Teh bergamot berkualitas tinggi dengan susu steam — London Fog ala Post Tropis.',bestseller:false,available:true,order:4},
+      {name:'Dark Chocolate',price:38000,desc:'Cokelat 72% single-origin dari Jembrana, Bali. Rich dan kompleks.',bestseller:true,available:true,order:5},
+      {name:'Butterfly Pea Lemonade',price:32000,desc:'Bunga telang biru berubah ungu saat lemon ditambahkan.',bestseller:false,available:true,order:6},
+      {name:'Yuzu Sparkling',price:36000,desc:'Jeruk yuzu Jepang dengan soda natural — segar dan menyegarkan.',bestseller:false,available:true,order:7},
+      {name:'Taro Milk Tea',price:37000,desc:'Taro Jepang yang creamy dengan teh black pilihan dan brown sugar syrup.',bestseller:true,available:true,order:8},
+    ],
+    food:[
+      {name:'Croissant Butter',price:28000,desc:'Dipanggang fresh pagi hari — lapisan kulit renyah, dalam lembap dan mentega.',bestseller:true,available:true,order:1},
+      {name:'Banana Bread',price:30000,desc:'Pisang Ambon matang pilihan dengan walnut cincang.',bestseller:true,available:true,order:2},
+      {name:'Avocado Toast',price:55000,desc:'Sourdough artisan, alpukat tumbuk berbumbu, telur poached, dan furikake.',bestseller:false,available:true,order:3},
+      {name:'Tiramisu',price:45000,desc:'Resep klasik Italia — lady finger, mascarpone lembut, espresso, cocoa premium.',bestseller:true,available:true,order:4},
+      {name:'Kouign-Amann',price:35000,desc:'Pastry Brittany berlapis gula karamel crispy.',bestseller:false,available:true,order:5},
+      {name:'Overnight Oat',price:40000,desc:'Oat rendam semalam dengan granola renyah, fresh berries, dan madu lokal.',bestseller:false,available:true,order:6},
+      {name:'French Toast',price:48000,desc:'Brioche tebal direndam custard vanilla, golden, dengan maple syrup.',bestseller:false,available:true,order:7},
+    ]
+  };
+  for(const[sub,items] of Object.entries(seed.coffee))
+    for(const item of items){ const r=window.FB.push(window.FB.ref(window.FB.db,`menu/coffee/${sub}`)); await window.FB.set(r,item); }
+  for(const item of seed.noncoffee){ const r=window.FB.push(window.FB.ref(window.FB.db,'menu/noncoffee')); await window.FB.set(r,item); }
+  for(const item of seed.food){ const r=window.FB.push(window.FB.ref(window.FB.db,'menu/food')); await window.FB.set(r,item); }
+  toast('30 menu berhasil ditambahkan! ✓');
+}
+
+// Init
+document.getElementById('stats-area').innerHTML=`
+  <div class="stat-card"><div class="stat-num" id="stat-total">0</div><div class="stat-label">Total Menu</div></div>
+  <div class="stat-card"><div class="stat-num" id="stat-coffee">0</div><div class="stat-label">Coffee</div></div>
+  <div class="stat-card"><div class="stat-num" id="stat-nc">0</div><div class="stat-label">Non-Coffee</div></div>
+  <div class="stat-card"><div class="stat-num" id="stat-food">0</div><div class="stat-label">Food & Snacks</div></div>`;
+</script>
+</body>
+</html>
